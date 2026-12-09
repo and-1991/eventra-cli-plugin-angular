@@ -93,7 +93,7 @@ Calls in the template's own expressions are read: `(click)="track('x')"` (also s
 
 ### Finding the component class
 
-The template file is paired with its component by Angular CLI's own default naming convention: `foo.component.html` ↔ `foo.component.ts` in the same directory (the class decorated with `@Component` is used; if none carries that exact decorator - e.g. an aliased `Component` import - the file's first class is used instead). This covers the schematic-generated layout the overwhelming majority of Angular projects use. A `.html` template whose name differs from its component file is paired with the component in the same folder whose `templateUrl` names it (see Known limitations); one that no component names falls back to the `.ts` file with the same base name, and keeps its literal `event="..."` attributes either way. An **inline** template (`template: "..."` in the decorator) is read from the `.ts` file itself, and a file that declares several components has each one's inline template read against its own class. A template written as a constant (`template: TEMPLATE`) is not read.
+The template file is paired with its component by Angular CLI's own default naming convention: `foo.component.html` ↔ `foo.component.ts` in the same directory (the class decorated with `@Component` is used, also when `Component` is imported under another name; if no class carries it, the file's first class is used instead). This covers the schematic-generated layout the overwhelming majority of Angular projects use. A `.html` template whose name differs from its component file is paired with the component in the same folder whose `templateUrl` names it (see Known limitations); one that no component names falls back to the `.ts` file with the same base name, and keeps its literal `event="..."` attributes either way. An **inline** template (`template: "..."` in the decorator) is read from the `.ts` file itself, and a file that declares several components has each one's inline template read against its own class. A template written as a constant (`template: TEMPLATE`) is not read.
 
 When the paired `.ts` file can't be found (or has no class at all), literal `event="..."` bindings still resolve normally - they don't need any scope - and dynamic `[event]="..."` bindings are still reported as dynamic occurrences, just never resolved to a literal.
 
@@ -176,7 +176,7 @@ export interface CliPluginAngular {
 }
 ```
 
-No dependency on `@eventra_dev/eventra-cli` - the CLI adapts this shape internally. `.html` → one virtual `.html.ts` module: either the paired component's own source with a synthetic method spliced into its class (when at least one dynamic binding needs a `this`-scope), or a small standalone function (when every binding is literal, or no component class could be found). `staticSinks` describes the synthetic calls it emits; the CLI builds its own sink detector from them. See [`@eventra_dev/eventra-cli`'s plugin docs](https://www.npmjs.com/package/@eventra_dev/eventra-cli#plugin-contract-for-authors) for the full external-plugin contract.
+No dependency on `@eventra_dev/eventra-cli` - the CLI adapts this shape internally. `.html` → one virtual `.html.ts` module: either the paired component's own source with a synthetic method spliced into its class (when a dynamic binding, a template call or a child component needs a `this`-scope, or the component has inputs), or a small standalone function (when every binding is literal, or no component class could be found). A `.ts` file with an inline `template:` → one module at the file's own path: the file itself with the template's calls spliced into each component class; a `.ts` file without one gets no module and is read as plain TypeScript. `staticSinks` describes the synthetic calls it emits; the CLI builds its own sink detector from them. See [`@eventra_dev/eventra-cli`'s plugin docs](https://www.npmjs.com/package/@eventra_dev/eventra-cli#plugin-contract-for-authors) for the full external-plugin contract.
 
 ---
 
@@ -191,7 +191,7 @@ No dependency on `@eventra_dev/eventra-cli` - the CLI adapts this shape internal
 
 **100% statement/branch/function/line coverage** (v8 provider, `pnpm test:coverage`), enforced via a `coverage.thresholds` block in `vitest.config.ts`.
 
-**240 unit tests** (vitest), covering:
+**243 unit tests** (vitest), covering:
 
 | Area | Covers |
 |---|---|

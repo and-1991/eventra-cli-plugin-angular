@@ -47,7 +47,7 @@ export function componentClasses(sourceFile: ts.SourceFile): ts.ClassDeclaration
 /**
  * Finds the class this template belongs to: the (first) class decorated with
  * `@Component`, falling back to the file's first class declaration if none
- * carries that exact decorator (e.g. an aliased `Component` import).
+ * carries a decorator it recognises (e.g. `@core.Component` through a namespace import).
  * With `index` above 0 it is the n-th `@Component` class of a file that declares several.
  */
 export function findComponentClass(sourceFile: ts.SourceFile, index = 0): ts.ClassDeclaration | null {
