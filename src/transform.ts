@@ -36,7 +36,7 @@ async function transformComponentFile(input: CliPluginTransformInput): Promise<C
   const notes: string[] = [...missing];
   readComponentInfos(input.source, input.path).forEach((info, index) => {
     if (!info.inlineTemplate) return;
-    const { templateEvents, templateCalls, componentUsages, notes: found, errors } = parseAngularTemplate(info.inlineTemplate);
+    const { templateEvents, templateCalls, componentUsages, notes: found, errors } = parseAngularTemplate(info.inlineTemplate, input.eventAttributes);
     if (errors.length > 0) {
       throw new Error(`Failed to parse the inline Angular template of ${input.path}: ${errors.map((error) => error.replace(/\(line (\d+)(, column \d+)?\)$/, "(line $1$2 of the template)")).join("; ")}`);
     }
@@ -52,7 +52,7 @@ export async function transformAngularTemplate(
   if (/\.[cm]?ts$/i.test(input.path) && !/\.d\.[cm]?ts$/i.test(input.path)) {
     return transformComponentFile(input);
   }
-  const { templateEvents, templateCalls, componentUsages, notes, errors } = parseAngularTemplate(input.source);
+  const { templateEvents, templateCalls, componentUsages, notes, errors } = parseAngularTemplate(input.source, input.eventAttributes);
 
   if (errors.length > 0 && !isComponentTemplate(input.path)) {
     // Every .html file is offered to this plugin, and most of those in a repository are not templates

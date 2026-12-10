@@ -3,6 +3,7 @@ import {
   Call,
   Conditional,
   ImplicitReceiver,
+  Interpolation,
   KeyedRead,
   LiteralArray,
   LiteralMap,
@@ -25,6 +26,11 @@ export interface TemplateEventBinding {
   /** `literal`: the event name is a string constant. `dynamic`: a raw Angular expression, copied verbatim. */
   readonly kind: "literal" | "dynamic";
   readonly value: string;
+  /**
+   * For a dynamic binding: the expression as TypeScript written against the component (`this.name`, a template
+   * string for `attr.event="track-{{ id }}"`). `value` stays the template's own text.
+   */
+  readonly code?: string;
 }
 
 /** A prop bound on an element: `track="x"` (a literal) or `[track]="expr"` (an expression, as code inside the class). */
@@ -121,9 +127,12 @@ function collectComponentUsage(node: WalkableNode, out: TemplateComponentUsage[]
   if (props.length > 0) out.push({ tag: node.name, attributes: [...attributes.map((attribute) => attribute.name), ...inputs.map((input) => input.name)], props });
 }
 
-function collectFromAttributes(attributes: readonly TextAttributeLike[] | undefined, out: TemplateEventBinding[]): void {
+/** The attributes read as an event name when the host CLI names none (a CLI older than `eventAttributes`). */
+export const DEFAULT_EVENT_ATTRIBUTES: readonly string[] = ["event"];
+
+function collectFromAttributes(attributes: readonly TextAttributeLike[] | undefined, out: TemplateEventBinding[], names: ReadonlySet<string>): void {
   for (const attribute of attributes ?? []) {
-    if (attribute.name !== "event") continue;
+    if (!names.has(attribute.name)) continue;
     const literal = attribute.value.trim();
     if (literal) {
       out.push({ kind: "literal", value: literal });
@@ -133,13 +142,26 @@ function collectFromAttributes(attributes: readonly TextAttributeLike[] | undefi
   }
 }
 
-function collectFromInputs(inputs: readonly BoundAttributeLike[] | undefined, out: TemplateEventBinding[]): void {
+// a piece of text between interpolations, as it reads inside a template string
+const templateText = (text: string): string => text.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+
+/** `{{ name }}` is the value itself; `track-{{ id }}` is a template string of the text and the values. */
+function renderInterpolation(ast: Interpolation): string {
+  if (ast.expressions.length === 1 && ast.strings.every((text) => text === "")) return render(ast.expressions[0]!);
+  return "`" + ast.strings.map((text, index) => templateText(text) + (index < ast.expressions.length ? "${" + render(ast.expressions[index]!) + "}" : "")).join("") + "`";
+}
+
+function collectFromInputs(inputs: readonly BoundAttributeLike[] | undefined, out: TemplateEventBinding[], names: ReadonlySet<string>): void {
   for (const input of inputs ?? []) {
-    if (input.name !== "event") continue;
+    if (!names.has(input.name)) continue;
     const dynamic = input.value?.source?.trim();
-    if (dynamic) {
-      out.push({ kind: "dynamic", value: dynamic });
-    }
+    if (!dynamic) continue;
+    // written from the parsed tree, not copied as text: an interpolated attribute (`{{ name }}`) or a pipe is not
+    // TypeScript, and text that does not parse would break the whole generated module, inputs and all
+    const ast = input.value?.ast;
+    /* v8 ignore next */
+    const code = ast instanceof Interpolation ? renderInterpolation(ast) : ast ? render(ast) : OPAQUE;
+    out.push({ kind: "dynamic", value: dynamic, code });
   }
 }
 
@@ -230,10 +252,10 @@ function collectNotes(node: WalkableNode, notes: string[]): void {
   }
 }
 
-function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[], usages: TemplateComponentUsage[], notes: string[]): void {
+function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[], usages: TemplateComponentUsage[], notes: string[], names: ReadonlySet<string>): void {
   collectComponentUsage(node, usages);
-  collectFromAttributes(node.attributes, out);
-  collectFromInputs(node.inputs, out);
+  collectFromAttributes(node.attributes, out, names);
+  collectFromInputs(node.inputs, out, names);
   collectNotes(node, notes);
   // `(click)="..."`, `[prop]="..."`, `{{ ... }}`, `*ngIf="..."`, `@if (...)`, `@switch (...)`, `@for (... of ...)`
   for (const output of node.outputs ?? []) collectCalls(output.handler, calls);
@@ -249,7 +271,7 @@ function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[],
   for (const templateCase of node.cases ?? []) collectCalls(templateCase.expression, calls);
 
   for (const child of node.children ?? []) {
-    visit(child, out, calls, usages, notes);
+    visit(child, out, calls, usages, notes, names);
   }
   for (const branch of node.branches ?? []) {
     // A real IfBlock branch's `children` is always an array (`[]` for an
@@ -258,7 +280,7 @@ function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[],
     // reachable second outcome.
     /* v8 ignore next */
     for (const child of branch.children ?? []) {
-      visit(child, out, calls, usages, notes);
+      visit(child, out, calls, usages, notes, names);
     }
   }
   for (const templateCase of node.cases ?? []) {
@@ -266,16 +288,16 @@ function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[],
     // is always an array, even for an empty `@case (1) {}` body.
     /* v8 ignore next */
     for (const child of templateCase.children ?? []) {
-      visit(child, out, calls, usages, notes);
+      visit(child, out, calls, usages, notes, names);
     }
   }
   for (const child of node.empty?.children ?? []) {
-    visit(child, out, calls, usages, notes);
+    visit(child, out, calls, usages, notes, names);
   }
   // `@defer { ... } @placeholder { ... } @loading { ... } @error { ... }`
   for (const block of [node.placeholder, node.loading, node.error]) {
     for (const child of block?.children ?? []) {
-      visit(child, out, calls, usages, notes);
+      visit(child, out, calls, usages, notes, names);
     }
   }
 }
@@ -288,7 +310,8 @@ function visit(node: WalkableNode, out: TemplateEventBinding[], calls: string[],
  * through `children`/`branches`/`cases`/`empty` generically rather than
  * special-casing tag names.
  */
-export function parseAngularTemplate(source: string): ParsedAngularTemplate {
+export function parseAngularTemplate(source: string, eventAttributes: readonly string[] = DEFAULT_EVENT_ATTRIBUTES): ParsedAngularTemplate {
+  const names = new Set(eventAttributes);
   const result = parseTemplate(source, "template.html", { preserveWhitespaces: false });
 
   // `span.start.line` is 0-based and counts from the start of `source`. An expression error names its
@@ -307,7 +330,7 @@ export function parseAngularTemplate(source: string): ParsedAngularTemplate {
   const componentUsages: TemplateComponentUsage[] = [];
   const notes: string[] = [];
   for (const node of result.nodes as readonly TmplAstNode[] as readonly WalkableNode[]) {
-    visit(node, templateEvents, templateCalls, componentUsages, notes);
+    visit(node, templateEvents, templateCalls, componentUsages, notes, names);
   }
 
   return { templateEvents, templateCalls, componentUsages, notes: [...new Set(notes)], errors };

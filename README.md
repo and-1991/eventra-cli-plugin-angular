@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@eventra_dev/cli-plugin-angular"><img alt="npm version" src="https://img.shields.io/npm/v/@eventra_dev/cli-plugin-angular.svg?style=flat-square&color=blue"></a>
   <a href="https://www.npmjs.com/package/@eventra_dev/cli-plugin-angular"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@eventra_dev/cli-plugin-angular.svg?style=flat-square&color=blue"></a>
-  <img alt="tests passing" src="https://img.shields.io/badge/tests-243%20passing-brightgreen?style=flat-square&logo=vitest&logoColor=white">
+  <img alt="tests passing" src="https://img.shields.io/badge/tests-249%20passing-brightgreen?style=flat-square&logo=vitest&logoColor=white">
   <img alt="coverage" src="https://img.shields.io/badge/coverage-100%25-brightgreen?style=flat-square&logo=vitest&logoColor=white">
   <img alt="node" src="https://img.shields.io/node/v/@eventra_dev/cli-plugin-angular?style=flat-square&color=darkgreen&logo=node.js&logoColor=white">
   <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-ready-blue?style=flat-square&logo=typescript&logoColor=white"></a>
@@ -81,9 +81,11 @@ export class CheckoutComponent {
 
 **Use `[attr.event]`, not `[event]`, on a plain HTML element.** `[event]="expr"` is a *property* binding - Angular's real compiler (`ng build`, with the template type checking that's on by default) checks it against the target's known properties, and a native element like `<button>` has no `event` DOM property, so this fails to build with `NG8002: Can't bind to 'event' since it isn't a known property of 'button'`. `[attr.event]="expr"` is an *attribute* binding instead - it always compiles regardless of element or component, since it goes through `setAttribute` rather than a property-existence check. `[event]="expr"` still works, and is still detected, on a **custom Angular component that actually declares `@Input() event`** - but `[attr.event]` is safe everywhere and costs nothing on a component either, so it's the form to reach for by default. The plugin parses both forms identically (Angular's own AST reports the same binding name, `event`, for `[event]` and `[attr.event]` alike - only the binding *type* differs, which the plugin doesn't need to care about), so nothing else below changes based on which one is used.
 
-The expression is copied as-is into a synthetic method appended to the component's own class, so `this` inside it really is that component instance. A **simple identifier or property chain** (`computedEventName`, `config.eventName`, `config?.eventName`, `map['key']`) is automatically qualified with `this.` - Angular template expressions never write `this` explicitly (it's a compile error in Angular's own syntax), so a bare name always means "this component's own field/getter". If it resolves to a real class property's literal initializer, the event name is detected normally; otherwise it's reported as a **dynamic occurrence** (same mechanism as `tracker.track(someVariable)` in plain TypeScript) instead of being silently dropped.
+The expression is written into a synthetic method appended to the component's own class, so `this` inside it really is that component instance. It is rebuilt from Angular's parsed expression, not copied as text: every bare name is qualified with `this.` (Angular template expressions never write `this` explicitly, so a bare name always means "this component's own field/getter"), in a simple chain (`computedEventName`, `config.eventName`, `config?.eventName`, `map['key']`) as well as inside a conditional or an operator (`cond ? 'a' : name`). If it resolves to a real class property's literal initializer, the event name is detected normally; otherwise it's reported as a **dynamic occurrence** (same mechanism as `tracker.track(someVariable)` in plain TypeScript) instead of being silently dropped.
 
-A more complex expression (a method call, an operator, a pipe, a literal) is **not** rewritten with `this.` - it's copied verbatim and, since it won't match anything in scope, correctly falls back to a dynamic occurrence with no resolved value, the same honest fallback as an expression the resolver doesn't otherwise recognize.
+An interpolated attribute is read too: `attr.event="{{ name }}"` is the value of `name`, and `attr.event="checkout-{{ step }}"` is a template string of the text and the value. Something that has no TypeScript form (a pipe, `name | upper`) becomes a dynamic occurrence with no resolved value. Because nothing is copied as raw text, no binding can break the generated module, so the template's other bindings and the inputs of the components it uses are always read.
+
+Other attributes are read the same way when the CLI names them (CLI 2.7.12 or later): `data-track="..."` and `[attr.data-track]="expr"` with the `openpanel` preset in `sinks`, or any attribute from an `{ "attribute": "..." }` rule. An older CLI names none, and then only `event` is read.
 
 `event` is recognized on any tag - plain elements, components, `ng-container`, `ng-template`, `*ngIf`/`*ngFor` structural directives, and the newer `@if`/`@else if`/`@else`, `@for`/`@empty`, and `@switch`/`@case`/`@default` block syntax - since the plugin walks the whole template tree rather than special-casing specific block kinds.
 
@@ -191,14 +193,15 @@ No dependency on `@eventra_dev/eventra-cli` - the CLI adapts this shape internal
 
 **100% statement/branch/function/line coverage** (v8 provider, `pnpm test:coverage`), enforced via a `coverage.thresholds` block in `vitest.config.ts`.
 
-**243 unit tests** (vitest), covering:
+**249 unit tests** (vitest), covering:
 
 | Area | Covers |
 |---|---|
-| Template parsing | Literal and dynamic `event` bindings, `[event]` and `[attr.event]` parsed identically, `*ngIf`/`*ngFor`, `@if`/`@else if`/`@else`, `@for`/`@empty`, `@switch`/`@case`/`@default`, `ng-container`/`ng-template`, empty/boolean-shorthand `event`, throws on a template the compiler can't parse (e.g. an unescaped `@if`-like text node) instead of silently reporting zero bindings |
+| Template parsing | Literal and dynamic `event` bindings, `[event]` and `[attr.event]` parsed identically, an interpolated `attr.event="{{ name }}"` and `"pre-{{ a }}"` written as code, a pipe written as an unknown value, `*ngIf`/`*ngFor`, `@if`/`@else if`/`@else`, `@for`/`@empty`, `@switch`/`@case`/`@default`, `ng-container`/`ng-template`, empty/boolean-shorthand `event`, throws on a template the compiler can't parse (e.g. an unescaped `@if`-like text node) instead of silently reporting zero bindings |
 | `this.`-qualification | Bare identifier, property chain, optional chaining, element access all prefixed; method calls, operators, and literals left untouched |
 | Component-class pairing | `@Component`-decorated class found and used, undecorated-class fallback, decorated class preferred over an earlier undecorated one, no-class-in-file and missing-file fallbacks |
 | Virtual module output | Synthetic method spliced inside the real class before its closing brace, top-level-function fallback for literal-only templates and unpaired templates, export stub for an empty template |
+| Named attributes | `data-track` read like `event`, literal and `[attr.data-track]`, when the CLI names it; only `event` when it does not |
 | Plugin contract | `match()`, `includeGlobs`, `staticSinks`, `transform()`, end-to-end dynamic-binding resolution through a real paired component class |
 
 Run locally:

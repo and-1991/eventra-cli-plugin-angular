@@ -4,11 +4,22 @@ import { parseAngularTemplate } from "../src/parse-angular-template";
 
 describe("[event] and [attr.event] bindings", () => {
   it("reads [attr.event], which is how a plain element takes a bound event in Angular", () => {
-    expect(parseAngularTemplate(`<button [attr.event]="name">go</button>`).templateEvents).toEqual([{ kind: "dynamic", value: "name" }]);
+    expect(parseAngularTemplate(`<button [attr.event]="name">go</button>`).templateEvents).toEqual([{ kind: "dynamic", value: "name", code: "this.name" }]);
   });
 
   it("reads [event] on a component, where it is an input", () => {
-    expect(parseAngularTemplate(`<app-x [event]="name"></app-x>`).templateEvents).toEqual([{ kind: "dynamic", value: "name" }]);
+    expect(parseAngularTemplate(`<app-x [event]="name"></app-x>`).templateEvents).toEqual([{ kind: "dynamic", value: "name", code: "this.name" }]);
+  });
+
+  it("reads an interpolated attr.event as code against the component, so the template's other inputs are kept", () => {
+    expect(parseAngularTemplate(`<button attr.event="{{ name }}">go</button>`).templateEvents).toEqual([{ kind: "dynamic", value: "{{ name }}", code: "this.name" }]);
+    expect(parseAngularTemplate("<i attr.event=\"pre-{{ a.b }}-{{ c }}`${x}\\\"></i>").templateEvents).toEqual([
+      { kind: "dynamic", value: "pre-{{ a.b }}-{{ c }}`${x}\\", code: "`pre-${this.a.b}-${this.c}\\`\\${x}\\\\`" },
+    ]);
+  });
+
+  it("writes a bound expression from its tree, so text that is not TypeScript (a pipe) cannot break the module", () => {
+    expect(parseAngularTemplate(`<button [attr.event]="name | upper">go</button>`).templateEvents).toEqual([{ kind: "dynamic", value: "name | upper", code: "(undefined as any)" }]);
   });
 
   it("reads a literal event on any element", () => {

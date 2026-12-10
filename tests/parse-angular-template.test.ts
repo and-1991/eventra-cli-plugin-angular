@@ -11,17 +11,17 @@ describe("parseAngularTemplate", () => {
 
   it("extracts a dynamic bound event attribute, raw expression text verbatim", () => {
     const { templateEvents } = parseAngularTemplate(`<button [event]="computedEventName"></button>`);
-    expect(templateEvents).toEqual([{ kind: "dynamic", value: "computedEventName" }]);
+    expect(templateEvents).toEqual([{ kind: "dynamic", value: "computedEventName", code: "this.computedEventName" }]);
   });
 
   it("extracts a dynamic property-chain expression verbatim", () => {
     const { templateEvents } = parseAngularTemplate(`<button [event]="config.eventName"></button>`);
-    expect(templateEvents).toEqual([{ kind: "dynamic", value: "config.eventName" }]);
+    expect(templateEvents).toEqual([{ kind: "dynamic", value: "config.eventName", code: "this.config.eventName" }]);
   });
 
   it("extracts [attr.event] identically to [event] - same binding name, different (irrelevant) binding type", () => {
     const { templateEvents } = parseAngularTemplate(`<button [attr.event]="computedEventName"></button>`);
-    expect(templateEvents).toEqual([{ kind: "dynamic", value: "computedEventName" }]);
+    expect(templateEvents).toEqual([{ kind: "dynamic", value: "computedEventName", code: "this.computedEventName" }]);
   });
 
   it("ignores attributes/inputs not named event", () => {
@@ -53,7 +53,7 @@ describe("parseAngularTemplate", () => {
     `);
     expect(templateEvents).toEqual([
       { kind: "literal", value: "nested.literal" },
-      { kind: "dynamic", value: "nested.dynamic" },
+      { kind: "dynamic", value: "nested.dynamic", code: "this.nested.dynamic" },
     ]);
   });
 

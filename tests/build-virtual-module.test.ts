@@ -99,6 +99,18 @@ describe("buildVirtualModule", () => {
     }
   });
 
+  it("writes a binding's code as it is inside the class, and nothing that reads `this` outside one", () => {
+    const binding: TemplateEventBinding = { kind: "dynamic", value: "pre-{{ name }}", code: "`pre-${this.name}`" };
+    const project = makeProject();
+    try {
+      fs.writeFileSync(path.join(project.root, "foo.component.ts"), "export class FooComponent { name = 'x'; }\n");
+      expect(buildVirtualModule(path.join(project.root, "foo.component.html"), [binding])).toContain("__eventra_angular_template_event__(`pre-${this.name}`);");
+    } finally {
+      project.cleanup();
+    }
+    expect(buildVirtualModule("/project/missing.component.html", [binding])).toContain("__eventra_angular_template_event__((undefined as any));");
+  });
+
   it("falls back to a plain top-level function (dynamic bindings unprefixed) when no component class is found", () => {
     const bindings: TemplateEventBinding[] = [{ kind: "dynamic", value: "computedEventName" }];
     const content = buildVirtualModule("/project/missing.component.html", bindings);

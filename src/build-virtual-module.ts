@@ -35,6 +35,10 @@ function renderCall(binding: TemplateEventBinding, qualify: boolean): string {
   if (binding.kind === "literal") {
     return `${TEMPLATE_EVENT_CALLEE}("${escapeString(binding.value)}");`;
   }
+  if (binding.code !== undefined) {
+    // already written against the component; outside a class there is no `this` to read it from
+    return `${TEMPLATE_EVENT_CALLEE}(${qualify ? binding.code : "(undefined as any)"});`;
+  }
   return `${TEMPLATE_EVENT_CALLEE}(${qualify ? qualifyWithThis(binding.value) : binding.value});`;
 }
 

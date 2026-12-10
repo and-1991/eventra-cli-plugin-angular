@@ -14,8 +14,8 @@ describe("event bindings", () => {
   });
 
   it("trims a bound event expression, and keeps it raw", () => {
-    expect(parseAngularTemplate(`<a [event]="  name  ">x</a>`).templateEvents).toEqual([{ kind: "dynamic", value: "name" }]);
-    expect(parseAngularTemplate(`<a [event]="cond ? 'a' : b">x</a>`).templateEvents).toEqual([{ kind: "dynamic", value: "cond ? 'a' : b" }]);
+    expect(parseAngularTemplate(`<a [event]="  name  ">x</a>`).templateEvents).toEqual([{ kind: "dynamic", value: "name", code: "this.name" }]);
+    expect(parseAngularTemplate(`<a [event]="cond ? 'a' : b">x</a>`).templateEvents).toEqual([{ kind: "dynamic", value: "cond ? 'a' : b", code: '(this.cond ? "a" : this.b)' }]);
   });
 
   it("does not take other attributes or bindings for an event", () => {
