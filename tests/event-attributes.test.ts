@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { componentOnDisk } from "./component-on-disk";
 import { parseAngularTemplate } from "../src/parse-angular-template";
 import { transformAngularTemplate } from "../src/transform";
 
@@ -19,7 +20,12 @@ describe("event attributes named by the host CLI", () => {
   });
 
   it("takes them from the transform input", async () => {
-    const { modules } = await transformAngularTemplate({ path: "/p/a.component.html", source: TEMPLATE, eventAttributes: ["event", "data-track"] });
-    expect(modules[0]!.content).toContain(`"op.literal"`);
+    const { html, cleanup } = componentOnDisk();
+    try {
+      const { modules } = await transformAngularTemplate({ path: html, source: TEMPLATE, eventAttributes: ["event", "data-track"] });
+      expect(modules[0]!.content).toContain(`"op.literal"`);
+    } finally {
+      cleanup();
+    }
   });
 });

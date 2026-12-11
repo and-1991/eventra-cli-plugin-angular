@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { componentOnDisk } from "./component-on-disk";
 import { parseAngularTemplate } from "../src/parse-angular-template";
 
 describe("[event] and [attr.event] bindings", () => {
@@ -48,10 +49,15 @@ describe("notes about [event] on a native element", () => {
 
   it("is passed on by the transform, and left out when there is nothing to say", async () => {
     const { transformAngularTemplate } = await import("../src/transform");
-    const withNote = await transformAngularTemplate({ path: "/p/a.component.html", source: `<button [event]="a">x</button>` });
-    expect(withNote.notes).toHaveLength(1);
-    const without = await transformAngularTemplate({ path: "/p/a.component.html", source: `<button event="a">x</button>` });
-    expect("notes" in without).toBe(false);
+    const { html, cleanup } = componentOnDisk();
+    try {
+      const withNote = await transformAngularTemplate({ path: html, source: `<button [event]="a">x</button>` });
+      expect(withNote.notes).toHaveLength(1);
+      const without = await transformAngularTemplate({ path: html, source: `<button event="a">x</button>` });
+      expect("notes" in without).toBe(false);
+    } finally {
+      cleanup();
+    }
 
     const inline = await transformAngularTemplate({
       path: "/p/a.component.ts",

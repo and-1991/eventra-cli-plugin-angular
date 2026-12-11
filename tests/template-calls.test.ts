@@ -4,6 +4,7 @@ import * as path from "path";
 
 import { describe, expect, it } from "vitest";
 
+import { componentOnDisk } from "./component-on-disk";
 import { buildVirtualModule } from "../src/build-virtual-module";
 import { parseAngularTemplate } from "../src/parse-angular-template";
 import { transformAngularTemplate } from "../src/transform";
@@ -163,10 +164,12 @@ describe("template calls: the virtual module", () => {
   });
 
   it("is what transformAngularTemplate returns for a template with a call", async () => {
-    const result = await transformAngularTemplate({
-      path: "/nowhere/c.component.html",
-      source: `<button (click)="track('a')">x</button>`,
-    });
-    expect(result.modules[0]?.content).toContain(`this.track("a");`);
+    const { html, cleanup } = componentOnDisk("c");
+    try {
+      const result = await transformAngularTemplate({ path: html, source: `<button (click)="track('a')">x</button>` });
+      expect(result.modules[0]?.content).toContain(`this.track("a");`);
+    } finally {
+      cleanup();
+    }
   });
 });

@@ -5,6 +5,7 @@ import * as path from "path";
 import { describe, expect, it } from "vitest";
 
 import pkg from "../package.json";
+import { componentOnDisk } from "./component-on-disk";
 import { createCliPluginAngular } from "../src/index";
 import { isComponentTemplate } from "../src/component-scope";
 import { virtualPath } from "../src/transform";
@@ -38,14 +39,16 @@ describe("createCliPluginAngular", () => {
 
   it("transforms a template with a literal binding into a single virtual module", async () => {
     const plugin = createCliPluginAngular();
-    const result = await plugin.transform({
-      path: "/project/empty.component.html",
-      source: `<button event="checkout.cta"></button>`,
-    });
+    const { html, cleanup } = componentOnDisk("empty");
+    try {
+      const result = await plugin.transform({ path: html, source: `<button event="checkout.cta"></button>` });
 
-    expect(result.modules).toHaveLength(1);
-    expect(result.modules[0]?.path).toBe("/project/empty.component.html.ts");
-    expect(result.modules[0]?.content).toContain("checkout.cta");
+      expect(result.modules).toHaveLength(1);
+      expect(result.modules[0]?.path).toBe(`${html}.ts`);
+      expect(result.modules[0]?.content).toContain("checkout.cta");
+    } finally {
+      cleanup();
+    }
   });
 
   it("returns an export stub for a template with no event bindings", async () => {

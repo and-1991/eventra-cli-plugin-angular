@@ -293,11 +293,34 @@ describe("a template whose file name differs from its component's", () => {
     }
   });
 
-  it("a template with no component at all keeps working without a class", async () => {
+  it("an .html no component uses (a static page, a fixture) gives no events, and a note when it had event attributes", async () => {
     const { dir, cleanup } = project({ "lonely.txt": "x" });
     try {
-      const module = await build(dir, "lonely.html", `<i event="lit.event">x</i>`);
-      expect(module).toContain(`${CALLEE}("lit.event")`);
+      const withEvents = await transformAngularTemplate({ path: path.join(dir, "lonely.html"), source: `<i event="lit.event">x</i><b [attr.event]="v">y</b>` });
+      expect(withEvents.modules[0]?.content).not.toContain(CALLEE);
+      expect(withEvents.notes).toEqual([
+        "2 event attributes not counted: no component in this folder uses this file as its template (no same-named .ts file, no templateUrl naming it).",
+      ]);
+      const one = await transformAngularTemplate({ path: path.join(dir, "one.html"), source: `<i event="lit.event">x</i>` });
+      expect(one.notes?.[0]).toMatch(/^1 event attribute not counted:/);
+      const quiet = await transformAngularTemplate({ path: path.join(dir, "page.html"), source: `<p (click)="go('x')">no events</p>` });
+      expect(quiet.modules[0]?.content).not.toContain("go(");
+      expect("notes" in quiet).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("a template a same-folder component names in templateUrl, and one with a same-named .ts file, are both read", async () => {
+    const { dir, cleanup } = project({
+      "app.component.ts": `@Component({ selector: "app-root", templateUrl: "./layout.html" })\nexport class AppComponent {}\n`,
+      "plain.component.ts": `export class Plain {}\n`,
+    });
+    try {
+      const named = await transformAngularTemplate({ path: path.join(dir, "layout.html"), source: `<i event="named.event">x</i>` });
+      expect(named.modules[0]?.content).toContain(`${CALLEE}("named.event")`);
+      expect("notes" in named).toBe(false);
+      expect(await build(dir, "plain.component.html", `<i event="sibling.event">x</i>`)).toContain(`${CALLEE}("sibling.event")`);
     } finally {
       cleanup();
     }

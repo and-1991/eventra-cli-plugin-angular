@@ -74,6 +74,21 @@ export async function transformAngularTemplate(
 
   // the module holds the component's class: the template is stale when that file changes
   const component = locateComponent(input.path);
+  if (!component && !isComponentTemplate(input.path)) {
+    // A file no component uses (a static page, a fixture, generated docs) is not an Angular template: an
+    // `event="..."` in it is not an event the app sends, so it is not counted. A note says so when there was
+    // one, so a template used from another folder (which this plugin cannot pair) is not lost in silence.
+    return {
+      modules: [{ path: virtualPath(input.path), content: buildVirtualModule(input.path, [], []) }],
+      ...(templateEvents.length > 0
+        ? {
+            notes: [
+              `${templateEvents.length} event attribute${templateEvents.length === 1 ? "" : "s"} not counted: no component in this folder uses this file as its template (no same-named .ts file, no templateUrl naming it).`,
+            ],
+          }
+        : {}),
+    };
+  }
   return {
     modules: [
       {
