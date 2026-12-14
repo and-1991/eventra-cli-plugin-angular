@@ -83,7 +83,7 @@ export class CheckoutComponent {
 
 The expression is written into a synthetic method appended to the component's own class, so `this` inside it really is that component instance. It is rebuilt from Angular's parsed expression, not copied as text: every bare name is qualified with `this.` (Angular template expressions never write `this` explicitly, so a bare name always means "this component's own field/getter"), in a simple chain (`computedEventName`, `config.eventName`, `config?.eventName`, `map['key']`) as well as inside a conditional or an operator (`cond ? 'a' : name`). If it resolves to a real class property's literal initializer, the event name is detected normally; otherwise it's reported as a **dynamic occurrence** (same mechanism as `tracker.track(someVariable)` in plain TypeScript) instead of being silently dropped.
 
-An interpolated attribute is read too: `attr.event="{{ name }}"` is the value of `name`, and `attr.event="checkout-{{ step }}"` is a template string of the text and the value. Something that has no TypeScript form (a pipe, `name | upper`) becomes a dynamic occurrence with no resolved value. Because nothing is copied as raw text, no binding can break the generated module, so the template's other bindings and the inputs of the components it uses are always read.
+An interpolated attribute is read too: `attr.event="{{ name }}"` is the value of `name`, and `attr.event="checkout-{{ step }}"` is a template string of the text and the value. A pipe (`name | upper`, `name | slice:0:3`) changes the value at run time, so it is a dynamic occurrence with no resolved value; it is written as a call, so the CLI (2.9.0 or later) lists it as written, `event="name | upper"`, with the cause "the result of a call". A template literal (`` `plan-${tier}` ``, Angular 20) is read like a TypeScript one. Anything else with no TypeScript form (`typeof a`) becomes a dynamic occurrence with no resolved value. Because nothing is copied as raw text, no binding can break the generated module, so the template's other bindings and the inputs of the components it uses are always read.
 
 Other attributes are read the same way when the CLI names them (CLI 2.7.12 or later): `data-track="..."` and `[attr.data-track]="expr"` with the `openpanel` preset in `sinks`, or any attribute from an `{ "attribute": "..." }` rule. An older CLI names none, and then only `event` is read.
 
@@ -130,7 +130,7 @@ export class ButtonComponent {
 <app-button [analyticsName]="name">Pay</app-button>
 ```
 
-Read: `@Input()`, `@Input('alias')`, `@Input({ alias })`, setter inputs, `input()`, `input.required()` and `model()`; element selectors (`app-x`), `[attr]`, `tag[attr]` and comma lists; elements inside `*ngIf`, `*ngFor` and `@if` blocks; a bound expression with a pipe is an opaque value. The child is found by its `selector` among the files the template's component imports with a relative path and the `.ts` files in its own folder. An input handed on to another component is followed.
+Read: `@Input()`, `@Input('alias')`, `@Input({ alias })`, setter inputs, `input()`, `input.required()` and `model()`; element selectors (`app-x`), `[attr]`, `tag[attr]` and comma lists; elements inside `*ngIf`, `*ngFor` and `@if` blocks; a bound expression with a pipe is a value known only at run time. The child is found by its `selector` among the files the template's component imports with a relative path and the `.ts` files in its own folder. An input handed on to another component is followed.
 
 **Not followed** (those components are scanned as before, so nothing is lost, but an input that only they use is not found):
 
@@ -195,11 +195,11 @@ No dependency on `@eventra_dev/eventra-cli` - the CLI adapts this shape internal
 
 **100% statement/branch/function/line coverage** (v8 provider, `pnpm test:coverage`), enforced via a `coverage.thresholds` block in `vitest.config.ts`.
 
-**249 unit tests** (vitest), covering:
+**252 unit tests** (vitest), covering:
 
 | Area | Covers |
 |---|---|
-| Template parsing | Literal and dynamic `event` bindings, `[event]` and `[attr.event]` parsed identically, an interpolated `attr.event="{{ name }}"` and `"pre-{{ a }}"` written as code, a pipe written as an unknown value, `*ngIf`/`*ngFor`, `@if`/`@else if`/`@else`, `@for`/`@empty`, `@switch`/`@case`/`@default`, `ng-container`/`ng-template`, empty/boolean-shorthand `event`, throws on a template the compiler can't parse (e.g. an unescaped `@if`-like text node) instead of silently reporting zero bindings |
+| Template parsing | Literal and dynamic `event` bindings, `[event]` and `[attr.event]` parsed identically, an interpolated `attr.event="{{ name }}"` and `"pre-{{ a }}"` written as code, a pipe written as a call the CLI shows as written, parentheses and Angular 20 template literals, `*ngIf`/`*ngFor`, `@if`/`@else if`/`@else`, `@for`/`@empty`, `@switch`/`@case`/`@default`, `ng-container`/`ng-template`, empty/boolean-shorthand `event`, throws on a template the compiler can't parse (e.g. an unescaped `@if`-like text node) instead of silently reporting zero bindings |
 | `this.`-qualification | Bare identifier, property chain, optional chaining, element access all prefixed; method calls, operators, and literals left untouched |
 | Component-class pairing | `@Component`-decorated class found and used, undecorated-class fallback, decorated class preferred over an earlier undecorated one, no-class-in-file and missing-file fallbacks |
 | Virtual module output | Synthetic method spliced inside the real class before its closing brace, top-level-function fallback for literal-only templates and unpaired templates, export stub for an empty template |

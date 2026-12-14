@@ -108,12 +108,18 @@ describe("template calls: how they are written", () => {
     );
   });
 
-  it("writes a pipe, which has no TypeScript form, as an opaque value", () => {
-    expect(first(`<p>{{ track(a | upper) }}</p>`)).toBe(`this.track((undefined as any));`);
+  it("writes a pipe as a call the CLI shows as written, never as text that is not TypeScript", () => {
+    expect(first(`<p>{{ track(a | upper) }}</p>`)).toBe(`this.track(__eventra_angular_pipe__("upper", this.a));`);
   });
 
   it("writes a call whose function is a pipe result as valid TypeScript", () => {
-    expect(first(`<p (click)="(handler | pipe)('x')">x</p>`)).toBe(`(undefined as any)("x");`);
+    expect(first(`<p>{{ (handler | pipe)('x') }}</p>`)).toBe(`(__eventra_angular_pipe__("pipe", this.handler))("x");`);
+    // a pipe is not allowed in an event handler: Angular reports it and recovers with no pipe name
+    expect(first(`<p (click)="(handler | pipe)('x')">x</p>`)).toBe(`((undefined as any))("x");`);
+  });
+
+  it("writes an expression with no TypeScript form as an opaque value", () => {
+    expect(first(`<p (click)="track(typeof a)">x</p>`)).toBe(`this.track((undefined as any));`);
   });
 
   it("writes member calls, safe calls and calls on a computed receiver", () => {

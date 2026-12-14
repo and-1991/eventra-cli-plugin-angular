@@ -184,7 +184,7 @@ describe("parseAngularTemplate: component usages", () => {
 
   it("renders a bound expression as code in the class, and sees elements inside structural directives and blocks", () => {
     const found = usages(`<div *ngIf="a"><app-x [n]="a | pipe"></app-x></div>@if (b) { <app-x [n]="'s'"></app-x> }`);
-    expect(found.map((usage) => usage.props[0]?.value)).toEqual(["(undefined as any)", `"s"`]);
+    expect(found.map((usage) => usage.props[0]?.value)).toEqual([`__eventra_angular_pipe__("pipe", this.a)`, `"s"`]);
   });
 
   it("skips an element with nothing bound, and a bound attribute without an expression", () => {

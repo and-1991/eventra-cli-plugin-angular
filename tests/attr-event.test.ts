@@ -20,7 +20,17 @@ describe("[event] and [attr.event] bindings", () => {
   });
 
   it("writes a bound expression from its tree, so text that is not TypeScript (a pipe) cannot break the module", () => {
-    expect(parseAngularTemplate(`<button [attr.event]="name | upper">go</button>`).templateEvents).toEqual([{ kind: "dynamic", value: "name | upper", code: "(undefined as any)" }]);
+    expect(parseAngularTemplate(`<button [attr.event]="name | upper">go</button>`).templateEvents).toEqual([
+      { kind: "dynamic", value: "name | upper", code: `__eventra_angular_pipe__("upper", this.name)` },
+    ]);
+    expect(parseAngularTemplate(`<button [attr.event]="name | slice:0:n">go</button>`).templateEvents[0]).toMatchObject({ code: `__eventra_angular_pipe__("slice", this.name, 0, this.n)` });
+  });
+
+  it("writes parentheses and an Angular 20 template literal from their tree", () => {
+    expect(parseAngularTemplate("<b [attr.event]=\"flag ? (name | titlecase) : 'x'\"></b>").templateEvents[0]).toMatchObject({
+      code: `(this.flag ? (__eventra_angular_pipe__("titlecase", this.name)) : "x")`,
+    });
+    expect(parseAngularTemplate("<b [attr.event]=\"`plan-${tier}`\"></b>").templateEvents[0]).toMatchObject({ code: "`plan-${this.tier}`" });
   });
 
   it("reads a literal event on any element", () => {

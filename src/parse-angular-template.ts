@@ -1,5 +1,6 @@
 import {
   Binary,
+  BindingPipe,
   Call,
   Conditional,
   ImplicitReceiver,
@@ -9,6 +10,7 @@ import {
   LiteralMap,
   LiteralPrimitive,
   NonNullAssert,
+  ParenthesizedExpression,
   parseTemplate,
   PrefixNot,
   PropertyRead,
@@ -16,6 +18,7 @@ import {
   SafeCall,
   SafeKeyedRead,
   SafePropertyRead,
+  TemplateLiteral,
   ThisReceiver,
   Unary,
 } from "@angular/compiler";
@@ -177,6 +180,9 @@ const isExpression = (value: unknown): value is ExpressionLike =>
 // in parentheses: it can stand where a call is made (`(a | pipe)('x')`) as well as where a value is
 const OPAQUE = "(undefined as any)";
 
+/** What a pipe is written as: `__eventra_angular_pipe__("uppercase", this.name)`; the CLI shows it as `name | uppercase`. */
+export const PIPE_CALLEE = "__eventra_angular_pipe__";
+
 function renderLiteral(value: unknown): string {
   return value === undefined ? "undefined" : JSON.stringify(value);
 }
@@ -211,6 +217,18 @@ function render(ast: AST): string {
   if (ast instanceof Binary) return `(${render(ast.left)} ${ast.operation} ${render(ast.right)})`;
   if (ast instanceof PrefixNot) return `(!${render(ast.expression)})`;
   if (ast instanceof NonNullAssert) return render(ast.expression);
+  // `flag ? (name | titlecase) : "x"`: Angular 20 keeps the parentheses as a node of their own
+  if (ast instanceof ParenthesizedExpression) return `(${render(ast.expression)})`;
+  // `` `signup-${plan}` `` (Angular 20): read like a TypeScript template literal
+  if (ast instanceof TemplateLiteral) {
+    return "`" + ast.elements.map((element, index) => templateText(element.text) + (index < ast.expressions.length ? "${" + render(ast.expressions[index]!) + "}" : "")).join("") + "`";
+  }
+  // `name | uppercase` / `name | slice:0:3`: a value only known at run time, written as a call so the scan says so
+  // (a call, not a variable) and the CLI can show it again as the template has it
+  // a pipe in an event handler is an error Angular recovers from with no pipe name: nothing to show
+  if (ast instanceof BindingPipe && ast.name !== "") {
+    return `${PIPE_CALLEE}(${[JSON.stringify(ast.name), render(ast.exp), ...ast.args.map((arg: AST) => render(arg))].join(", ")})`;
+  }
   return OPAQUE;
 }
 

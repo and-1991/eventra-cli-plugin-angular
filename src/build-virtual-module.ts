@@ -3,10 +3,13 @@ import path from "node:path";
 import { buildComponentMethod, COMPONENT_EXPORT, componentExportName, findChildComponents, locateComponent, matchesSelector, readComponentInfo } from "./component";
 import { readScopeFromSource } from "./component-scope";
 import type { ComponentScope } from "./component-scope";
+import { PIPE_CALLEE } from "./parse-angular-template";
 import type { TemplateComponentUsage, TemplateEventBinding } from "./parse-angular-template";
 
 export const TEMPLATE_EVENT_CALLEE = "__eventra_angular_template_event__";
 const DECLARATION = `declare function ${TEMPLATE_EVENT_CALLEE}(name: string): void;`;
+// only in a module whose template uses a pipe, so every other module stays as it was
+const PIPE_DECLARATION = `declare function ${PIPE_CALLEE}(pipe: string, value: unknown, ...args: unknown[]): any;`;
 
 const SIMPLE_EXPRESSION_RE = /^[a-zA-Z_$][\w$]*(\??\.[a-zA-Z_$][\w$]*|\[[^\]\r\n]*])*$/;
 
@@ -148,7 +151,9 @@ function compose(
   // is the real file, so there the line goes after the code instead
   // a file already spliced for an earlier component of it carries this declaration
   const declared = inline && scope !== null && scope.content.includes(DECLARATION);
-  const declaration = [...(declared ? [] : [DECLARATION]), ...children.imports].join(" ");
+  const usesPipe = [...templateEvents.map((binding) => binding.code ?? ""), ...templateCalls, ...children.calls].some((code) => code.includes(PIPE_CALLEE));
+  const pipeDeclared = !usesPipe || (inline && scope !== null && scope.content.includes(PIPE_DECLARATION));
+  const declaration = [...(declared ? [] : [DECLARATION]), ...(pipeDeclared ? [] : [PIPE_DECLARATION]), ...children.imports].join(" ");
   // template calls are written against the component (`this.track(...)`), so they need its class too
   const needsClass = templateCalls.length > 0 || children.calls.length > 0 || hasInputs || templateEvents.some((binding) => binding.kind === "dynamic");
   // the CLI reads this line as "the code below was generated from the template"; the end line
